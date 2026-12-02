@@ -98,7 +98,7 @@ def robots(d): return R({r['id']: r['status'] for r in d['robots']})
 def ok(msg): print('OK  ', msg)
 
 async def main():
-    app = create_app(bridge)
+    app = create_app(bridge, require_login=False)
     async with app.router.lifespan_context(app):
         async with Sess(app) as A, Sess(app) as B:
             await A.send_json({'type': 'hello', 'token': 'tokA'})

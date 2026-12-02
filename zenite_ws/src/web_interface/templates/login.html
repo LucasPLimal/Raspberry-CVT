@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Zênite — Entrar</title>
+  <link rel="stylesheet" href="{{ url_for('static', path='style.css') }}">
+  <style>
+    /* Layout só desta página (as demais classes vêm do style.css) */
+    .auth-wrap { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 1.5rem; }
+    .auth-card { width: 100%; max-width: 26rem; display: flex; flex-direction: column; gap: 1rem; }
+    .auth-card h1 { font-size: 1.25rem; font-weight: 600; }
+    .auth-card form { display: flex; flex-direction: column; gap: 0.75rem; }
+    .auth-card label { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.875rem; font-weight: 500; }
+    .auth-card input { padding: 0.5rem 0.75rem; border-radius: 0.5rem; border: 1px solid #9ca3af; background: #fff; color: #111; font-size: 1rem; }
+    .auth-card .buttonPrimary { width: 100%; }
+    .auth-erro { min-height: 1.25rem; font-size: 0.875rem; color: #dc2626; }
+    .hidden { display: none !important; }
+    @media (prefers-color-scheme: dark) {
+      .auth-card input { background: #2b2430; color: #f3eef5; border-color: #5b5062; }
+      .auth-erro { color: #f87171; }
+    }
+  </style>
+</head>
+
+<body>
+  <div class="auth-wrap">
+    <div class="sectionTab auth-card">
+      <h1>Zênite</h1>
+
+      <!-- Abas: Entrar / Criar conta (reaproveita o visual .navRow do app) -->
+      <div class="navRow">
+        <button type="button" class="selected buttonNav" data-alvo="form-login">Entrar</button>
+        <button type="button" class="buttonNav" data-alvo="form-cadastro">Criar conta</button>
+      </div>
+
+      <form id="form-login" autocomplete="on">
+        <label>E-mail <input type="email" name="email" autocomplete="email" required></label>
+        <label>Senha <input type="password" name="senha" autocomplete="current-password" required></label>
+        <button type="submit" class="buttonPrimary">Entrar</button>
+      </form>
+
+      <form id="form-cadastro" class="hidden" autocomplete="on">
+        <label>Nome <input type="text" name="nome" autocomplete="name" maxlength="60" required></label>
+        <label>E-mail <input type="email" name="email" autocomplete="email" required></label>
+        <label>Senha (mínimo 6 caracteres) <input type="password" name="senha" autocomplete="new-password" minlength="6" required></label>
+        <button type="submit" class="buttonPrimary">Criar conta</button>
+      </form>
+
+      <p id="auth-erro" class="auth-erro" role="alert"></p>
+    </div>
+  </div>
+
+  <script>
+    const formLogin = document.getElementById('form-login');
+    const formCadastro = document.getElementById('form-cadastro');
+    const msgErro = document.getElementById('auth-erro');
+
+    // Troca de aba: mostra o formulário escolhido e esconde o outro.
+    document.querySelectorAll('.navRow .buttonNav').forEach((botao) => {
+      botao.addEventListener('click', () => {
+        document.querySelectorAll('.navRow .buttonNav').forEach((b) => b.classList.toggle('selected', b === botao));
+        formLogin.classList.toggle('hidden', botao.dataset.alvo !== 'form-login');
+        formCadastro.classList.toggle('hidden', botao.dataset.alvo !== 'form-cadastro');
+        msgErro.textContent = '';
+      });
+    });
+
+    // Envia o formulário como JSON para a rota; se der certo, vai para o app.
+    async function enviar(form, url) {
+      msgErro.textContent = '';
+      const dados = Object.fromEntries(new FormData(form));
+      try {
+        const resp = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(dados),
+        });
+        const json = await resp.json();
+        if (json.ok) {
+          location.href = '/';                       // logado: tela de seleção de robôs
+        } else {
+          msgErro.textContent = json.erro || 'Não foi possível concluir.';
+        }
+      } catch (e) {
+        msgErro.textContent = 'Sem conexão com o servidor.';
+      }
+    }
+
+    formLogin.addEventListener('submit', (e) => { e.preventDefault(); enviar(formLogin, '/api/login'); });
+    formCadastro.addEventListener('submit', (e) => { e.preventDefault(); enviar(formCadastro, '/api/cadastro'); });
+  </script>
+</body>
+
+</html>

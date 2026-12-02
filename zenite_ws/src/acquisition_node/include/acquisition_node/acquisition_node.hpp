@@ -112,7 +112,7 @@ public:
         //       --ros-args -p video_index:=0
         // =======================================================
         const int video_index =
-            this->declare_parameter<int>("video_index", 2);
+            this->declare_parameter<int>("video_index", 0);
         const std::string video_path =
             "/dev/video" + std::to_string(video_index);
 

@@ -204,7 +204,9 @@ function connect() {
     send({ type: 'hello', token: getToken() });
   };
 
-  ws.onclose = () => {
+  ws.onclose = (event) => {
+    if (event.code === 4401) { location.href = '/login'; return; }
+
     setBadge(connBadge, false, 'Desconectado');
     setTimeout(connect, 1500); // reconexão automática
   };

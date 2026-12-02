@@ -28,6 +28,10 @@ import contextlib
 import uuid
 from typing import Dict
 
+from fastapi.responses import HTMLResponse, RedirectResponse   # acrescente RedirectResponse
+from . import db
+from .auth import build_router, user_from_cookies
+
 from ament_index_python.packages import get_package_share_directory
 from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import HTMLResponse
@@ -44,11 +48,12 @@ LEGACY_ROBOT_ID = 0
 
 class Client:
     def __init__(self, token: str):
+        self.user = None   # usuário logado (dict) ou None
         self.token = token
         self.queue: asyncio.Queue = asyncio.Queue()
 
 
-def create_app(bridge: RosBridgeNode) -> FastAPI:
+def create_app(bridge: RosBridgeNode, require_login: bool = True) -> FastAPI:
     share_dir = get_package_share_directory('web_interface')
     reservations = ReservationManager(
         grace_s=bridge.reservation_grace_s, on_stop=bridge.publish_stop)
@@ -134,8 +139,13 @@ def create_app(bridge: RosBridgeNode) -> FastAPI:
     app.mount('/static', StaticFiles(directory=f'{share_dir}/static'), name='static')
     templates = Jinja2Templates(directory=f'{share_dir}/templates')
 
+    db.init_db()  # cria o banco/tabelas se não existirem
+    app.include_router(build_router(templates))  # liga /login, /api/...
+
     @app.get('/', response_class=HTMLResponse)
     async def index(request: Request):
+        if require_login and user_from_cookies(request.cookies) is None:
+            return RedirectResponse('/login', status_code=303)
         return templates.TemplateResponse(request, 'index.html')
 
     # ------------------------------------------------------------------ #
@@ -146,11 +156,19 @@ def create_app(bridge: RosBridgeNode) -> FastAPI:
     async def websocket_endpoint(ws: WebSocket):
         await ws.accept()
 
+        user = user_from_cookies(ws.cookies)
+        if require_login and user is None:
+            await ws.close(code=4401)          # não autenticado
+            return
+
         conn_id = id(ws)
-        # Sem "hello" o navegador recebe um token próprio da conexão.
-        client = Client(token=f'conn-{uuid.uuid4().hex}')
-        clients[conn_id] = client
+
+        client = Client(token=(f'user-{user["id"]}' if user
+                               else f'conn-{uuid.uuid4().hex}'))
+        client.user = user
+        
         reservations.connect(conn_id, client.token)
+        clients[conn_id] = client
 
         client.queue.put_nowait(
             {'type': 'status', 'homography': bridge.converter.ready})
@@ -208,15 +226,15 @@ def create_app(bridge: RosBridgeNode) -> FastAPI:
 
         if msg_type == 'hello':
             token = str(data.get('token', ''))[:128]
-            if token and token != client.token:
-                # Troca o token provisório pelo do navegador (retoma o robô
-                # que estiver em tolerância, se houver).
+            # Usuário logado já tem token fixo (user-<id>): ignora o do navegador.
+            if client.user is None and token and token != client.token:
                 reservations.disconnect(conn_id)
                 client.token = token
                 reservations.connect(conn_id, token)
                 push_robots()
                 if multiuser():
                     out.put_nowait(bluetooth_message())
+            
 
         elif msg_type == 'select_robot':
             ok, erro = reservations.select(client.token, int(data.get('id', -1)))
